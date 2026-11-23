@@ -77,4 +77,9 @@ class ApiService {
   Future<Response> getRiwayatSetoran() async {
     return await _dio.get('/riwayat-setoran');
   }
+ 
+  // ===== DASHBOARD =====
+  Future<Response> getDashboard() async {
+    return await _dio.get('/dashboard');
+  }
 }

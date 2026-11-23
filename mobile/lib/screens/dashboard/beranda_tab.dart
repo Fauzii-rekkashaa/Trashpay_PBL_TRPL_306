@@ -1,471 +1,498 @@
 import 'package:flutter/material.dart';
+import '../auth/auth_shared_widgets.dart';
+import '../../services/api_service.dart';
 
+const _kSaldoGradient = LinearGradient(
+  colors: [Color(0xFF00573A), Color(0xFF0B8A5F)],
+  begin: Alignment.topLeft,
+  end: Alignment.bottomRight,
+);
+const _kPanel = Color(0xFFEEF1FB);
 
-const Color _kGreen = Color(0xFF1B5E20);
-const Color _kGreenMid = Color(0xFF2E7D32);
-const Color _kGreenDark = Color(0xFF0F5F1E);
-const Color _kMint = Color(0xFF9BF0A8);
-const Color _kMintSoft = Color(0xFFD4F5D8);
-const Color _kText = Color(0xFF16221B);
-const Color _kTextGray = Color(0xFF5E6B64);
-const Color _kInfoBg = Color(0xFFDDE8EE);
-const Color _kQueueInner = Color(0xFFDCEBF7);
-const Color _kAmberBg = Color(0xFFFFE9B8);
-const Color _kAmberText = Color(0xFF8A4B00);
-
-// ---------------------------------------------------------------------
-// Model data
-// ---------------------------------------------------------------------
-
-class TransaksiItem {
-  const TransaksiItem({
-    required this.judul,
-    required this.tanggal,
-    required this.detail,
-    required this.nominal,
-    required this.status,
-    required this.icon,
-    required this.iconBg,
-    required this.iconColor,
-  });
-
-  final String judul;
-  final String tanggal;
-  final String detail;
-  final int nominal;
-  final String status;
-  final IconData icon;
-  final Color iconBg;
-  final Color iconColor;
-}
-
-class DashboardData {
-  const DashboardData({
-    required this.nama,
-    required this.rtRw,
-    required this.saldo,
-    required this.tambahanBulanIni,
-    required this.totalKg,
-    required this.nomorAntreanHariIni,
-    required this.statusAntrean,
-    required this.jenisAntrean,
-    required this.estimasiAntrean,
-    required this.nilaiAntrean,
-    required this.loket,
-    required this.updateTerakhir,
-    required this.transaksi,
-    required this.fakta,
-  });
-
-  final String nama;
-  final String rtRw;
-  final int saldo;
-  final int tambahanBulanIni;
-  final double totalKg;
-  final String? nomorAntreanHariIni; // null = belum ambil antrean
-  final String statusAntrean;
-  final String jenisAntrean;
-  final String estimasiAntrean;
-  final int nilaiAntrean;
-  final String loket;
-  final String updateTerakhir;
-  final List<TransaksiItem> transaksi;
-  final String fakta;
-
-  factory DashboardData.dummy({String? nama}) {
-    return DashboardData(
-      nama: nama ?? 'Fauzii',
-      rtRw: 'Warga RT 04 / RW 08',
-      saldo: 125000,
-      tambahanBulanIni: 12500,
-      totalKg: 42.5,
-      nomorAntreanHariIni: '#A-14',
-      statusAntrean: 'Menunggu Giliran',
-      jenisAntrean: 'Plastik PET & Botol Kaca',
-      estimasiAntrean: 'Estimasi: ± 3.5 kg • Tunai di Loket',
-      nilaiAntrean: 14000,
-      loket: 'Loket Penimbangan Bank Sampah',
-      updateTerakhir: 'Update 10m lalu',
-      transaksi: const [
-        TransaksiItem(
-          judul: 'Plastik & Kardus Tebal',
-          tanggal: '18 Okt 2024',
-          detail: '8.2 kg',
-          nominal: 35000,
-          status: 'Selesai',
-          icon: Icons.inventory_2_outlined,
-          iconBg: Color(0xFFD4F5D8),
-          iconColor: _kGreen,
-        ),
-        TransaksiItem(
-          judul: 'Minyak Jelantah (UCO)',
-          tanggal: '12 Okt 2024',
-          detail: '5.0 Liter',
-          nominal: 45000,
-          status: 'Selesai',
-          icon: Icons.water_drop_outlined,
-          iconBg: Color(0xFFFFE9B8),
-          iconColor: Color(0xFFB26A00),
-        ),
-      ],
-      fakta:
-          '1 botol plastik butuh hingga 450 tahun untuk terurai secara alami. '
-          'Mari terus pilah dari rumah hari ini!',
-    );
-  }
-}
-
-/// 125000 -> "125.000"  (public: dulu ada di beranda_tab.dart, mungkin dipakai file lain)
+/// 125000 -> "125.000"
 String formatRupiah(num v) {
-  final s = v.round().abs().toString();
-  final b = StringBuffer();
+  final s = v.round().toString();
+  final buf = StringBuffer();
   for (var i = 0; i < s.length; i++) {
-    if (i > 0 && (s.length - i) % 3 == 0) b.write('.');
-    b.write(s[i]);
+    if (i > 0 && (s.length - i) % 3 == 0) buf.write('.');
+    buf.write(s[i]);
   }
-  return b.toString();
+  return buf.toString();
 }
 
-String _rupiah(int v) => 'Rp${formatRupiah(v)}';
-
-// ---------------------------------------------------------------------
-// Tab Beranda
-// ---------------------------------------------------------------------
+class _HargaItem {
+  final String nama;
+  final int harga;
+  final String tren; // contoh: '+5%' atau 'Tetap'
+  final IconData icon;
+  final Color warna;
+  const _HargaItem(this.nama, this.harga, this.tren, this.icon, this.warna);
+}
 
 class BerandaTab extends StatefulWidget {
-  const BerandaTab({super.key, this.onSetorTap, this.userName});
-
-  /// Dipanggil saat kartu "Setor Sampah Sekarang" / tombol + ditekan
-  /// (biasanya pindah ke tab Setor Sampah).
-  final VoidCallback? onSetorTap;
-
-  /// Nama dari respons login. Kalau null dipakai data dummy.
-  final String? userName;
+  final VoidCallback onSetorTap;
+  const BerandaTab({super.key, required this.onSetorTap});
 
   @override
   State<BerandaTab> createState() => _BerandaTabState();
 }
 
 class _BerandaTabState extends State<BerandaTab> {
-  late DashboardData data;
+  bool _saldoTersembunyi = false;
+
+  // ===== DATA DARI API (GET /api/dashboard) =====
+  bool _loading = true;
+  String? _error;
+  String _nama = '';
+  String _alamat = 'Warga Plamo Garden, Batam';
+  int _saldo = 0;
+  bool _punyaAntrean = false;
+  int _nomorKamu = 0;
+  int _nomorDilayani = 0;
+  String _statusAntrean = 'Menunggu';
+  static const _lokasi = 'Bank Sampah Plamo Garden';
+  static const _alamatLokasi = 'Jl. Angsana No. 1, Komp. Plamo Garden';
+  static const _jamOperasional = '08.00 - 16.00 WIB';
+  double _totalSampahKg = 0;
+  int _totalTransaksi = 0;
+  int _totalCuan = 0;
+  String? _hargaDiperbarui;
+  List<_HargaItem> _hargaSampah = [];
+  // ==============================================
 
   @override
   void initState() {
     super.initState();
-    // TODO: ganti dengan panggilan API (mis. GET /api/dashboard) setelah backend siap.
-    data = DashboardData.dummy(nama: widget.userName);
+    _muat();
   }
 
-  void onSoon(String fitur) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text('$fitur belum tersedia.')));
+  Future<void> _muat() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final res = await ApiService().getDashboard();
+      final j = Map<String, dynamic>.from(res.data as Map);
+      final a = j['antrean'] as Map<String, dynamic>?;
+      if (!mounted) return;
+      setState(() {
+        _nama = j['nama'] as String;
+        final al = j['alamat'] as String?;
+        if (al != null && al.isNotEmpty) _alamat = al;
+        _saldo = (j['saldo'] as num).toInt();
+        _totalSampahKg = (j['total_kg'] as num).toDouble();
+        _totalTransaksi = (j['total_transaksi'] as num).toInt();
+        _totalCuan = (j['total_cuan'] as num).toInt();
+        _punyaAntrean = a != null;
+        if (a != null) {
+          _nomorKamu = (a['nomor_kamu'] as num).toInt();
+          _nomorDilayani = (a['nomor_dilayani'] as num).toInt();
+          _statusAntrean = a['status'] as String;
+        }
+        _hargaDiperbarui = j['harga_diperbarui'] as String?;
+        _hargaSampah = [
+          for (final h in (j['harga_sampah'] as List))
+            _hargaItemDari(h['nama'] as String, (h['harga'] as num).toInt()),
+        ];
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'Gagal memuat dashboard. Periksa koneksi lalu coba lagi.');
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  /// Ikon + warna dipilih dari nama jenis sampah.
+  _HargaItem _hargaItemDari(String nama, int harga) {
+    final n = nama.toLowerCase();
+    if (n.contains('plastik')) {
+      return _HargaItem(nama, harga, 'Tetap', Icons.local_drink_outlined, const Color(0xFF1565C0));
+    }
+    if (n.contains('kertas') || n.contains('kardus')) {
+      return _HargaItem(nama, harga, 'Tetap', Icons.inventory_2_outlined, const Color(0xFF00695C));
+    }
+    return _HargaItem(nama, harga, 'Tetap', Icons.category_outlined, const Color(0xFFE65100));
+  }
+
+  String _formatNomor(int n) => 'A-${n.toString().padLeft(3, '0')}';
+
+  int get _sisaSebelumKamu => _nomorKamu - _nomorDilayani - 1;
+
+  void _soon(String fitur) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('$fitur belum tersedia'), duration: const Duration(seconds: 1)),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _Header(onBell: () => onSoon('Notifikasi')),
-          const SizedBox(height: 16),
-          const Text(
-            'Halo, Selamat Pagi 👋',
-            style: TextStyle(fontSize: 14, color: _kText),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            data.nama,
-            style: const TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.w800,
-              color: _kText,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            data.rtRw,
-            style: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: _kGreen,
-            ),
-          ),
-          const SizedBox(height: 16),
-          _SaldoCard(
-            data: data,
-            onTarik: () => onSoon('Tarik saldo'),
-            onRiwayat: () => onSoon('Riwayat'),
-          ),
-          const SizedBox(height: 18),
-          _SetorCard(
-            onTap: widget.onSetorTap ?? () => onSoon('Setor sampah'),
-          ),
-          const SizedBox(height: 22),
-          _SectionTitle(
-            icon: Icons.confirmation_number_outlined,
-            title: 'Status Antrean Penimbangan',
-            trailing: data.updateTerakhir,
-          ),
-          const SizedBox(height: 10),
-          _AntreanCard(data: data, onCek: () => onSoon('Cek posisi')),
-          const SizedBox(height: 22),
-          Row(
+    if (_loading && _nama.isEmpty) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (_error != null && _nama.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              const Expanded(
-                child: Text(
-                  'Transaksi Terakhir',
-                  style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w800,
-                    color: _kText,
-                  ),
-                ),
-              ),
-              InkWell(
-                onTap: () => onSoon('Daftar transaksi'),
-                child: const Row(
-                  children: [
-                    Text(
-                      'Lihat Semua',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w800,
-                        color: _kGreen,
-                      ),
-                    ),
-                    SizedBox(width: 4),
-                    Icon(Icons.arrow_forward_rounded,
-                        size: 16, color: _kGreen),
-                  ],
-                ),
-              ),
+              Text(_error!, textAlign: TextAlign.center),
+              const SizedBox(height: 12),
+              ElevatedButton(onPressed: _muat, child: const Text('Coba lagi')),
             ],
           ),
-          const SizedBox(height: 10),
-          for (final t in data.transaksi) ...[
-            _TransaksiTile(item: t),
-            const SizedBox(height: 10),
+        ),
+      );
+    }
+    return RefreshIndicator(
+      onRefresh: _muat,
+      child: SingleChildScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _buildTopBar(),
+          const SizedBox(height: 14),
+          _buildGreeting(),
+          const SizedBox(height: 16),
+          _buildSaldoCard(),
+          const SizedBox(height: 16),
+          if (_punyaAntrean) ...[
+            _buildAntreanCard(),
+            const SizedBox(height: 22),
           ],
-          const SizedBox(height: 8),
-          _FaktaCard(teks: data.fakta),
+          _buildAksiCepat(),
+          const SizedBox(height: 22),
+          _buildStatistik(),
+          const SizedBox(height: 22),
+          _buildHargaSampah(),
+          const SizedBox(height: 20),
+          _buildTips(),
         ],
+      ),
       ),
     );
   }
-}
 
-class _Header extends StatelessWidget {
-  const _Header({required this.onBell});
-
-  final VoidCallback onBell;
-
-  @override
-  Widget build(BuildContext context) {
+  // ---------------- TOP BAR ----------------
+  Widget _buildTopBar() {
     return Row(
       children: [
-        const Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        const Text('TRASHPAY', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: kDarkGreen)),
+        const Spacer(),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(color: kTabBg, borderRadius: BorderRadius.circular(20)),
+          child: const Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                'TrashPay',
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w900,
-                  color: _kText,
-                ),
-              ),
-              Text(
-                'PLAMO GARDEN',
-                style: TextStyle(
-                  fontSize: 10.5,
-                  letterSpacing: 0.8,
-                  fontWeight: FontWeight.w800,
-                  color: _kGreenMid,
-                ),
-              ),
+              Icon(Icons.location_on_outlined, size: 15, color: kDarkGreen),
+              SizedBox(width: 4),
+              Text('Plamo Garden, Batam', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: kDarkGreen)),
             ],
           ),
-        ),
-        InkWell(
-          customBorder: const CircleBorder(),
-          onTap: onBell,
-          child: const Padding(
-            padding: EdgeInsets.all(8),
-            child: Icon(Icons.notifications_none_rounded,
-                size: 26, color: _kText),
-          ),
-        ),
-        const SizedBox(width: 6),
-        // TODO: ganti dengan foto profil (NetworkImage) bila sudah ada.
-        const CircleAvatar(
-          radius: 18,
-          backgroundColor: Color(0xFFDCE9F2),
-          child: Icon(Icons.person_rounded, size: 20, color: _kTextGray),
         ),
       ],
     );
   }
-}
 
-class _SaldoCard extends StatelessWidget {
-  const _SaldoCard({
-    required this.data,
-    required this.onTarik,
-    required this.onRiwayat,
-  });
-
-  final DashboardData data;
-  final VoidCallback onTarik;
-  final VoidCallback onRiwayat;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(28),
-        gradient: const LinearGradient(
-          colors: [_kGreenMid, _kGreenDark],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
+  // ---------------- GREETING ----------------
+  Widget _buildGreeting() {
+    return Row(
+      children: [
+        Stack(
+          children: [
+            const CircleAvatar(
+              radius: 26,
+              backgroundColor: kBadgeGreenBg,
+              child: Icon(Icons.person, color: kDarkGreen, size: 28),
+              // TODO: ganti dengan foto profil: backgroundImage: NetworkImage(url)
+            ),
+            Positioned(
+              right: 0,
+              bottom: 0,
+              child: Container(
+                width: 14,
+                height: 14,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF2ECC71),
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.white, width: 2),
+                ),
+              ),
+            ),
+          ],
         ),
-        boxShadow: [
-          BoxShadow(
-            color: _kGreenDark.withValues(alpha: 0.30),
-            blurRadius: 22,
-            offset: const Offset(0, 10),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Hallo, $_nama  👋',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: kTextDark)),
+              const SizedBox(height: 2),
+              Row(
+                children: [
+                  const Icon(Icons.verified_outlined, size: 14, color: kPrimaryGreen),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(_alamat,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 12, color: kTextGray, fontWeight: FontWeight.w500)),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () => _soon('Notifikasi'),
+          child: Container(
+            width: 46,
+            height: 46,
+            decoration: BoxDecoration(color: kTabBg, borderRadius: BorderRadius.circular(16)),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                const Icon(Icons.notifications_none, color: kTextDark),
+                Positioned(
+                  top: 11,
+                  right: 12,
+                  child: Container(
+                    width: 9,
+                    height: 9,
+                    decoration: const BoxDecoration(color: Colors.red, shape: BoxShape.circle),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ---------------- SALDO ----------------
+  Widget _buildSaldoCard() {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        gradient: _kSaldoGradient,
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: [BoxShadow(color: kDarkGreen.withValues(alpha: 0.25), blurRadius: 16, offset: const Offset(0, 6))],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text('SALDO TABUNGAN SAMPAH',
+                  style: TextStyle(
+                      fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 1, color: Colors.white.withValues(alpha: 0.8))),
+              const SizedBox(width: 8),
+              InkWell(
+                onTap: () => setState(() => _saldoTersembunyi = !_saldoTersembunyi),
+                child: Icon(
+                  _saldoTersembunyi ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                  size: 18,
+                  color: Colors.white.withValues(alpha: 0.8),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                    text: 'Rp ',
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, color: Colors.white.withValues(alpha: 0.8))),
+                TextSpan(
+                    text: _saldoTersembunyi ? '••••••' : formatRupiah(_saldo),
+                    style: const TextStyle(fontSize: 38, fontWeight: FontWeight.w800, color: Colors.white)),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(child: _pillButton('Tarik Saldo', Icons.payments_outlined, filled: true, onTap: () => _soon('Tarik saldo'))),
+              const SizedBox(width: 12),
+              Expanded(child: _pillButton('Riwayat', Icons.history, filled: false, onTap: () => _soon('Riwayat'))),
+            ],
           ),
         ],
       ),
-      child: Stack(
+    );
+  }
+
+  Widget _pillButton(String label, IconData icon, {required bool filled, required VoidCallback onTap}) {
+    return Material(
+      color: filled ? Colors.white : Colors.white.withValues(alpha: 0.18),
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 19, color: filled ? kDarkGreen : Colors.white),
+              const SizedBox(width: 8),
+              Text(label,
+                  style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold, color: filled ? kDarkGreen : Colors.white)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ---------------- ANTREAN AKTIF ----------------
+  Widget _buildAntreanCard() {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 12, offset: const Offset(0, 4))],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
         children: [
-          // Dekorasi daun
-          Positioned(
-            right: -24,
-            top: -10,
-            child: Icon(Icons.eco_rounded,
-                size: 120, color: Colors.white.withValues(alpha: 0.10)),
+          Container(
+            color: const Color(0xFF006B4B),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+            child: Row(
+              children: [
+                Container(width: 9, height: 9, decoration: const BoxDecoration(color: Color(0xFF6EF0B5), shape: BoxShape.circle)),
+                const SizedBox(width: 10),
+                const Text('ANTREAN SETORAN AKTIF',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, letterSpacing: 0.5, color: Colors.white)),
+                const Spacer(),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                  decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(20)),
+                  child: Text(_statusAntrean,
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white)),
+                ),
+              ],
+            ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
+            padding: const EdgeInsets.all(18),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(Icons.account_balance_wallet_outlined,
-                        size: 17, color: Colors.white),
-                    const SizedBox(width: 6),
-                    const Text(
-                      'Saldo Kas Sampah',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white,
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('NOMOR GILIRAN KAMU',
+                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 0.5, color: kTextGray)),
+                          const SizedBox(height: 4),
+                          Text(_formatNomor(_nomorKamu),
+                              style: const TextStyle(fontSize: 44, fontWeight: FontWeight.w800, color: kDarkGreen, height: 1.1)),
+                          // Kolom 'kategori' sudah dihapus dari database, jadi diganti info jadwal
+                          const Text('Jadwal: Sabtu, 08.00 - 11.00',
+                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: kTextGray)),
+                        ],
                       ),
                     ),
-                    const SizedBox(width: 8),
                     Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.85),
-                        borderRadius: BorderRadius.circular(12),
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      decoration: BoxDecoration(color: _kPanel, borderRadius: BorderRadius.circular(16)),
+                      child: Column(
+                        children: [
+                          const Text('Sedang Ditimbang',
+                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: kTextDark)),
+                          const SizedBox(height: 2),
+                          Text(_formatNomor(_nomorDilayani),
+                              style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: kLinkBlue)),
+                          const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.timer_outlined, size: 13, color: kLinkBlue),
+                              SizedBox(width: 3),
+                              Text('±15 mnt lagi', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: kLinkBlue)),
+                            ],
+                          ),
+                        ],
                       ),
-                      child: const Text(
-                        'Bayar Tunai di Loket',
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w700,
-                          color: _kGreen,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(color: const Color(0xFFDDE6FA), borderRadius: BorderRadius.circular(14)),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.notifications_active, color: kLinkBlue, size: 22),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          _sisaSebelumKamu <= 0
+                              ? 'Giliranmu sebentar lagi!\nPersiapkan sampah di meja verifikasi.'
+                              : 'Hanya $_sisaSebelumKamu antrean sebelum kamu!\nPersiapkan sampah di meja verifikasi.',
+                          style: const TextStyle(fontSize: 13.5, color: kTextDark, height: 1.35),
                         ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                _dashedLine(),
+                const SizedBox(height: 16),
+                const Row(
+                  children: [
+                    Icon(Icons.storefront_outlined, size: 22, color: kTextDark),
+                    SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(_lokasi, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: kTextDark)),
+                          Text(_alamatLokasi, style: TextStyle(fontSize: 12, color: kTextGray, fontWeight: FontWeight.w500)),
+                        ],
                       ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 10),
                 Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    Text(
-                      _rupiah(data.saldo),
-                      style: const TextStyle(
-                        fontSize: 34,
-                        fontWeight: FontWeight.w800,
-                        color: Colors.white,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 7),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.18),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Text(
-                          '+${_rupiah(data.tambahanBulanIni)} bln ini',
-                          style: const TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w700,
-                            color: _kMint,
-                          ),
-                        ),
-                      ),
-                    ),
+                    Icon(Icons.schedule, size: 22, color: kTextGray),
+                    SizedBox(width: 10),
+                    Text('Operasional: $_jamOperasional',
+                        style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: kTextDark)),
                   ],
                 ),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _CardButton(
-                        label: 'Tarik Saldo',
-                        icon: Icons.payments_outlined,
-                        filled: true,
-                        onTap: onTarik,
-                      ),
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: () => _soon('Status antrean'),
+                    icon: const Icon(Icons.qr_code_2, color: Colors.white),
+                    label: const Text('Lihat Status Antrean',
+                        style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold)),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF006B4B),
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      elevation: 0,
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _CardButton(
-                        label: 'Riwayat',
-                        icon: Icons.history_rounded,
-                        filled: false,
-                        onTap: onRiwayat,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                Divider(color: Colors.white.withValues(alpha: 0.25), height: 1),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _StatTile(
-                        icon: Icons.hourglass_bottom_rounded,
-                        label: 'Terkumpul',
-                        value: '${data.totalKg} kg',
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _StatTile(
-                        icon: Icons.format_list_numbered_rounded,
-                        label: 'Antrean Hari Ini',
-                        value: data.nomorAntreanHariIni == null
-                            ? 'Belum ada'
-                            : 'Antrean ${data.nomorAntreanHariIni}',
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ],
             ),
@@ -474,96 +501,119 @@ class _SaldoCard extends StatelessWidget {
       ),
     );
   }
-}
 
-class _CardButton extends StatelessWidget {
-  const _CardButton({
-    required this.label,
-    required this.icon,
-    required this.filled,
-    required this.onTap,
-  });
+  Widget _dashedLine() {
+    return LayoutBuilder(builder: (context, c) {
+      final n = (c.maxWidth / 9).floor();
+      return Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: List.generate(n, (_) => Container(width: 5, height: 1.5, color: const Color(0xFFCFD8DC))),
+      );
+    });
+  }
 
-  final String label;
-  final IconData icon;
-  final bool filled;
-  final VoidCallback onTap;
+  // ---------------- AKSI CEPAT ----------------
+  Widget _buildAksiCepat() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _sectionHeader('Aksi Cepat', trailing: const Text('Layanan Warga', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: kPrimaryGreen))),
+        const SizedBox(height: 12),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceAround,
+          children: [
+            _aksiItem('Setor Sampah', Icons.recycling, filled: true, onTap: widget.onSetorTap),
+            _aksiItem('Lihat Antrean', Icons.confirmation_number_outlined, onTap: () => _soon('Antrean')),
+            _aksiItem('Tarik Saldo', Icons.account_balance_wallet_outlined, onTap: () => _soon('Tarik saldo')),
+          ],
+        ),
+      ],
+    );
+  }
 
-  @override
-  Widget build(BuildContext context) {
-    final fg = filled ? _kGreen : Colors.white;
-    return Material(
-      color: filled ? Colors.white : Colors.white.withValues(alpha: 0.16),
-      borderRadius: BorderRadius.circular(22),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(22),
-        onTap: onTap,
-        child: SizedBox(
-          height: 46,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, size: 19, color: fg),
-              const SizedBox(width: 8),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w800,
-                  color: fg,
-                ),
+  Widget _aksiItem(String label, IconData icon, {bool filled = false, required VoidCallback onTap}) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(18),
+      onTap: onTap,
+      child: SizedBox(
+        width: 92,
+        child: Column(
+          children: [
+            Container(
+              width: 64,
+              height: 64,
+              decoration: BoxDecoration(
+                color: filled ? kDarkGreen : const Color(0xFFDDE6FA),
+                borderRadius: BorderRadius.circular(20),
               ),
-            ],
-          ),
+              child: Icon(icon, size: 28, color: filled ? Colors.white : kLinkBlue),
+            ),
+            const SizedBox(height: 8),
+            Text(label,
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: filled ? kDarkGreen : kTextDark)),
+          ],
         ),
       ),
     );
   }
-}
 
-class _StatTile extends StatelessWidget {
-  const _StatTile({
-    required this.icon,
-    required this.label,
-    required this.value,
-  });
+  // ---------------- STATISTIK ----------------
+  Widget _buildStatistik() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _sectionHeader('Statistik Pilah Warga',
+            trailing: Text('Periode ${DateTime.now().year}',
+                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: kTextGray))),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: _statCard(Icons.scale_outlined, const Color(0xFFDDE6FA), kLinkBlue, 'Total Sampah', '$_totalSampahKg'.replaceAll('.', ','), ' kg'),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _statCard(Icons.receipt_long_outlined, const Color(0xFFDDE6FA), kLinkBlue, 'Total Transaksi', '$_totalTransaksi', ' Kali'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        _statCard(Icons.savings_outlined, const Color(0xFFA7F3D0), kDarkGreen, 'Total Cuan', 'Rp ${formatRupiah(_totalCuan)}', ''),
+      ],
+    );
+  }
 
-  final IconData icon;
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
+  Widget _statCard(IconData icon, Color bg, Color fg, String label, String value, String unit) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.16),
-        borderRadius: BorderRadius.circular(14),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.05), blurRadius: 8, offset: const Offset(0, 2))],
       ),
       child: Row(
         children: [
-          Icon(icon, size: 22, color: Colors.white.withValues(alpha: 0.85)),
-          const SizedBox(width: 10),
+          Container(
+            width: 48,
+            height: 48,
+            decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(14)),
+            child: Icon(icon, color: fg, size: 24),
+          ),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: Colors.white.withValues(alpha: 0.85),
-                  ),
-                ),
-                Text(
-                  value,
+                Text(label, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: kTextGray)),
+                const SizedBox(height: 2),
+                Text.rich(
+                  TextSpan(children: [
+                    TextSpan(text: value, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: kTextDark)),
+                    TextSpan(text: unit, style: const TextStyle(fontSize: 12.5, color: kTextGray)),
+                  ]),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w800,
-                    color: Colors.white,
-                  ),
                 ),
               ],
             ),
@@ -572,465 +622,128 @@ class _StatTile extends StatelessWidget {
       ),
     );
   }
-}
 
-class _SetorCard extends StatelessWidget {
-  const _SetorCard({required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.white,
-      elevation: 0,
-      borderRadius: BorderRadius.circular(24),
-      shadowColor: Colors.black.withValues(alpha: 0.08),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(24),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(24),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.05),
-                blurRadius: 16,
-                offset: const Offset(0, 6),
-              ),
-            ],
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 52,
-                height: 52,
-                decoration: BoxDecoration(
-                  color: _kMint,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: const Icon(Icons.recycling_rounded,
-                    size: 30, color: _kGreen),
-              ),
-              const SizedBox(width: 14),
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            'Setor Sampah Sekarang',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w800,
-                              color: _kText,
-                            ),
-                          ),
-                        ),
-                        SizedBox(width: 6),
-                        CircleAvatar(radius: 4, backgroundColor: _kGreenMid),
-                      ],
-                    ),
-                    SizedBox(height: 3),
-                    Text(
-                      'Ambil nomor antrean setor sampah',
-                      style: TextStyle(fontSize: 12.5, color: _kTextGray),
-                    ),
-                  ],
-                ),
-              ),
-              Container(
-                width: 42,
-                height: 42,
-                decoration: const BoxDecoration(
-                  color: _kGreen,
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(Icons.add_rounded,
-                    size: 26, color: Colors.white),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SectionTitle extends StatelessWidget {
-  const _SectionTitle({
-    required this.icon,
-    required this.title,
-    required this.trailing,
-  });
-
-  final IconData icon;
-  final String title;
-  final String trailing;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
+  // ---------------- HARGA SAMPAH ----------------
+  Widget _buildHargaSampah() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: 22, color: _kGreen),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            title,
-            style: const TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w800,
-              color: _kText,
+        Row(
+          children: [
+            const Expanded(
+              child: Text('Harga Sampah Hari Ini',
+                  style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: kTextDark)),
             ),
-          ),
+            InkWell(
+              onTap: () => _soon('Katalog harga'),
+              child: const Text('Katalog Lengkap',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: kLinkBlue)),
+            ),
+          ],
         ),
-        Text(
-          trailing,
-          style: const TextStyle(
-            fontSize: 11.5,
-            fontWeight: FontWeight.w700,
-            color: _kTextGray,
+        const SizedBox(height: 4),
+        // Waktu ini diisi dari jenis_sampah.updated_at (harga terakhir diubah pengurus)
+        Text(_hargaDiperbarui == null ? 'Harga dari pengurus' : 'Diperbarui pengurus pukul $_hargaDiperbarui',
+            style: TextStyle(fontSize: 12, color: kTextGray, fontWeight: FontWeight.w500)),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 130,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: _hargaSampah.length,
+            separatorBuilder: (context, i) => const SizedBox(width: 12),
+            itemBuilder: (context, i) => _hargaCard(_hargaSampah[i]),
           ),
         ),
       ],
     );
   }
-}
 
-class _AntreanCard extends StatelessWidget {
-  const _AntreanCard({required this.data, required this.onCek});
-
-  final DashboardData data;
-  final VoidCallback onCek;
-
-  @override
-  Widget build(BuildContext context) {
-    final punyaAntrean = data.nomorAntreanHariIni != null;
+  Widget _hargaCard(_HargaItem h) {
+    final naik = h.tren.startsWith('+');
     return Container(
-      padding: const EdgeInsets.all(16),
+      width: 160,
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
-          ),
-        ],
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.05), blurRadius: 8, offset: const Offset(0, 2))],
       ),
-      child: punyaAntrean
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Text(
-                      '#',
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800,
-                        color: _kGreen,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Nomor Antrean ${data.nomorAntreanHariIni}',
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
-                          color: _kText,
-                        ),
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 5),
-                      decoration: BoxDecoration(
-                        color: _kAmberBg,
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.hourglass_bottom_rounded,
-                              size: 13, color: _kAmberText),
-                          const SizedBox(width: 4),
-                          Text(
-                            data.statusAntrean,
-                            style: const TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w800,
-                              color: _kAmberText,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: _kQueueInner,
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 46,
-                        height: 46,
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.6),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: const Icon(Icons.hourglass_empty_rounded,
-                            size: 24, color: _kTextGray),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              data.jenisAntrean,
-                              style: const TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w800,
-                                color: _kText,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              data.estimasiAntrean,
-                              style: const TextStyle(
-                                  fontSize: 12, color: _kTextGray),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        '~${_rupiah(data.nilaiAntrean)}',
-                        style: const TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w800,
-                          color: _kGreen,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    const Icon(Icons.storefront_outlined,
-                        size: 17, color: _kTextGray),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        data.loket,
-                        style: const TextStyle(fontSize: 12.5, color: _kTextGray),
-                      ),
-                    ),
-                    InkWell(
-                      onTap: onCek,
-                      child: const Row(
-                        children: [
-                          Text(
-                            'Cek Posisi',
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w800,
-                              color: _kGreen,
-                            ),
-                          ),
-                          Icon(Icons.chevron_right_rounded,
-                              size: 18, color: _kGreen),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            )
-          : const Padding(
-              padding: EdgeInsets.symmetric(vertical: 8),
-              child: Text(
-                'Belum ada antrean hari ini. Ketuk "Setor Sampah Sekarang" untuk mengambil nomor.',
-                style: TextStyle(fontSize: 13, height: 1.4, color: _kTextGray),
-              ),
-            ),
-    );
-  }
-}
-
-class _TransaksiTile extends StatelessWidget {
-  const _TransaksiTile({required this.item});
-
-  final TransaksiItem item;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 14,
-            offset: const Offset(0, 5),
-          ),
-        ],
-      ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 50,
-            height: 50,
-            decoration: BoxDecoration(
-              color: item.iconBg,
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Icon(item.icon, size: 26, color: item.iconColor),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  item.judul,
-                  style: const TextStyle(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w800,
-                    color: _kText,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  '${item.tanggal} • ${item.detail}',
-                  style: const TextStyle(fontSize: 12, color: _kTextGray),
-                ),
-              ],
-            ),
-          ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
+          Row(
             children: [
-              Text(
-                '+${_rupiah(item.nominal)}',
-                style: const TextStyle(
-                  fontSize: 14.5,
-                  fontWeight: FontWeight.w800,
-                  color: _kGreen,
-                ),
-              ),
-              const SizedBox(height: 4),
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-                decoration: BoxDecoration(
-                  color: _kMintSoft,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  item.status,
-                  style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                    color: _kGreen,
-                  ),
-                ),
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(color: h.warna.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(11)),
+                child: Icon(h.icon, size: 20, color: h.warna),
               ),
+              const Spacer(),
+              Icon(naik ? Icons.trending_up : Icons.trending_flat, size: 15, color: naik ? kPrimaryGreen : kTextGray),
+              const SizedBox(width: 3),
+              Text(h.tren,
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: naik ? kPrimaryGreen : kTextGray)),
             ],
           ),
+          const Spacer(),
+          Text(h.nama,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: kTextGray)),
+          const SizedBox(height: 2),
+          Text.rich(
+            TextSpan(children: [
+              TextSpan(text: 'Rp ${formatRupiah(h.harga)}', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: h.warna)),
+              const TextSpan(text: '/kg', style: TextStyle(fontSize: 12, color: kTextGray)),
+            ]),
+          ),
         ],
       ),
     );
   }
-}
 
-class _FaktaCard extends StatelessWidget {
-  const _FaktaCard({required this.teks});
-
-  final String teks;
-
-  @override
-  Widget build(BuildContext context) {
-    const hl = '450 tahun';
-    final i = teks.indexOf(hl);
-    final spans = <TextSpan>[];
-    if (i >= 0) {
-      spans.add(TextSpan(text: teks.substring(0, i)));
-      spans.add(const TextSpan(
-        text: hl,
-        style: TextStyle(color: _kGreenMid, fontWeight: FontWeight.w700),
-      ));
-      spans.add(TextSpan(text: teks.substring(i + hl.length)));
-    } else {
-      spans.add(TextSpan(text: teks));
-    }
-
+  // ---------------- TIPS ----------------
+  Widget _buildTips() {
     return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: _kInfoBg,
-        borderRadius: BorderRadius.circular(24),
-      ),
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(color: _kPanel, borderRadius: BorderRadius.circular(22)),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: _kAmberBg,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: const Icon(Icons.lightbulb_outline_rounded,
-                size: 22, color: _kAmberText),
+            width: 50,
+            height: 50,
+            decoration: const BoxDecoration(color: Color(0xFF9DF5CF), shape: BoxShape.circle),
+            child: const Icon(Icons.lightbulb_outline, color: kDarkGreen, size: 26),
           ),
-          const SizedBox(width: 12),
-          Expanded(
+          const SizedBox(width: 14),
+          const Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'TAHUKAH ANDA?',
-                  style: TextStyle(
-                    fontSize: 11,
-                    letterSpacing: 0.4,
-                    fontWeight: FontWeight.w900,
-                    color: _kAmberText,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text.rich(
-                  TextSpan(
-                    style: const TextStyle(
-                      fontSize: 13.5,
-                      height: 1.5,
-                      color: _kText,
-                    ),
-                    children: spans,
-                  ),
+                Text('Tips Pilah Hari Ini  ✨',
+                    style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: kDarkGreen)),
+                SizedBox(height: 4),
+                Text(
+                  'Keringkan botol plastik dan pipihkan sebelum disetor untuk mempermudah penimbangan dan menghemat ruang wadahmu!',
+                  style: TextStyle(fontSize: 13.5, color: kTextGray, height: 1.45),
                 ),
               ],
             ),
           ),
-          const SizedBox(width: 8),
-          Icon(Icons.recycling_rounded,
-              size: 44, color: Colors.white.withValues(alpha: 0.55)),
         ],
       ),
+    );
+  }
+
+  Widget _sectionHeader(String title, {Widget? trailing}) {
+    return Row(
+      children: [
+        Expanded(child: Text(title, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: kTextDark))),
+        ?trailing,
+      ],
     );
   }
 }
