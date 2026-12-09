@@ -5,6 +5,9 @@ use App\Http\Controllers\Api\LoginController;
 use App\Http\Controllers\Api\RegisterController;
 use App\Http\Controllers\Api\SetoranVerifikasiController;
 use App\Http\Controllers\Api\DashboardController;
+use App\Http\Controllers\Api\RiwayatTransaksiController;
+use App\Http\Controllers\Api\SaldoController;
+use App\Http\Controllers\Api\NotifikasiController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -34,4 +37,13 @@ Route::middleware('auth:sanctum')->group(function () {
         ->whereNumber('id');
 
     Route::get('/dashboard', [DashboardController::class, 'index']);
+
+    Route::get('/riwayat-transaksi', RiwayatTransaksiController::class);
+
+    // Saldo + riwayat setoran + riwayat penarikan
+    Route::get('/saldo-insentif', [SaldoController::class, 'index']);
+
+    Route::post('/penarikan', [SaldoController::class, 'tarik']);
+
+    Route::get('/notifikasi', [NotifikasiController::class, 'index']);
 });

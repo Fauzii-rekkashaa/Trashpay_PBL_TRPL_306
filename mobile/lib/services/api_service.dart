@@ -65,7 +65,7 @@ class ApiService {
     await _storage.delete(key: 'auth_token');
   }
 
-  // ===== CONTOH ENDPOINT LAIN (tambah sesuai kebutuhan) =====
+  // ===== SETORAN =====
   Future<Response> getJenisSampah() async {
     return await _dio.get('/jenis-sampah');
   }
@@ -82,4 +82,20 @@ class ApiService {
   Future<Response> getDashboard() async {
     return await _dio.get('/dashboard');
   }
+
+ // ===== RIWAYAT TRANSAKSI =====
+  Future<Response> getRiwayatTransaksi() async {
+    return await _dio.get('/riwayat-transaksi');
+  }
+
+  // ===== SALDO =====
+  Future<Response> getSaldoInsentif() async {
+    return await _dio.get('/saldo-insentif');
+  }
+
+  Future<Response> ajukanPenarikan(int jumlah) async {
+    return await _dio.post('/penarikan', data: {'jumlah': jumlah, 'metode': 'tunai'});
+  }
+
+  Future<Response> getNotifikasi() => _dio.get('/notifikasi');
 }

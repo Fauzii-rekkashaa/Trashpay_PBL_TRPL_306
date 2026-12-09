@@ -3,6 +3,8 @@ import '../auth/auth_shared_widgets.dart';
 import 'beranda_tab.dart';
 import 'profil_tab.dart';
 import '../setoran/setoran_tab.dart';
+import '../riwayat/riwayat_transaksi_page.dart';
+import '../edukasi/edukasi_tab.dart';
 
 class WargaDashboardScreen extends StatefulWidget {
   const WargaDashboardScreen({super.key});
@@ -22,10 +24,13 @@ class _WargaDashboardScreenState extends State<WargaDashboardScreen> {
         child: IndexedStack(
           index: _index,
           children: [
-            BerandaTab(onSetorTap: () => setState(() => _index = 1)),
+            BerandaTab(
+              onSetorTap: () => setState(() => _index = 1),
+              onEdukasiTap: () => setState(() => _index = 3),
+            ),
             SetoranTab(onBack: () => setState(() => _index = 0)),
-            const _TabPlaceholder(title: 'Transaksi', icon: Icons.account_balance_wallet_outlined),
-            const _TabPlaceholder(title: 'Edukasi', icon: Icons.menu_book_outlined),
+            const RiwayatTransaksiPage(),
+            const EdukasiTab(),
             ProfilTab(onBack: () => setState(() => _index = 0)),
           ],
         ),

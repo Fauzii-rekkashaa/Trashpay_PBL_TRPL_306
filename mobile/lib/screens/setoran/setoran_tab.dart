@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'setoran_foto_page.dart';
+import 'setoran_shared.dart';
 
 const Color _kGreen = Color(0xFF1B5E20);
 const Color _kGreenMid = Color(0xFF2E7D32);
@@ -113,7 +115,7 @@ class SetoranTab extends StatefulWidget {
   /// Tombol panah kembali
   final VoidCallback? onBack;
 
-  /// Dipanggil saat "Lanjutkan ke Formulir Antrean" ditekan.
+  /// Kalau diisi, dipanggil menggantikan alur bawaan (Foto → Formulir → Konfirmasi).
   final void Function(JenisSampahItem pilihan)? onLanjut;
 
   @override
@@ -128,15 +130,25 @@ class _SetoranTabState extends State<SetoranTab> {
   void _lanjut() {
     final p = _dipilih;
     if (p == null) return;
+
     if (widget.onLanjut != null) {
       widget.onLanjut!(p);
-    } else {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(content: Text('Formulir antrean (${p.nama}) belum tersedia.')),
-        );
+      return;
     }
+
+    // Alur bawaan: langkah 2 (foto) → 3 (formulir) → 4 (konfirmasi)
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => SetoranFotoPage(
+          draft: SetoranDraft(
+            jenisNama: p.nama,
+            kategoriLabel: p.deskripsi,
+            labelPendek: p.nama,
+            tarifPerKg: p.harga,
+          ),
+        ),
+      ),
+    );
   }
 
   @override

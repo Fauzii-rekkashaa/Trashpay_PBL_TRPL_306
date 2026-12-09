@@ -1,6 +1,11 @@
 import 'package:flutter/material.dart';
 import '../auth/auth_shared_widgets.dart';
 import '../../services/api_service.dart';
+import '../saldo/saldo_insentif_page.dart';
+import '../notifikasi/notifikasi_page.dart';
+import '../notifikasi/notifikasi_store.dart';
+import '../riwayat/riwayat_transaksi_page.dart';
+import '../setoran/setoran_status_page.dart';
 
 const _kSaldoGradient = LinearGradient(
   colors: [Color(0xFF00573A), Color(0xFF0B8A5F)],
@@ -31,7 +36,12 @@ class _HargaItem {
 
 class BerandaTab extends StatefulWidget {
   final VoidCallback onSetorTap;
-  const BerandaTab({super.key, required this.onSetorTap});
+  final VoidCallback onEdukasiTap; // pindah ke tab Edukasi
+  const BerandaTab({
+    super.key,
+    required this.onSetorTap,
+    required this.onEdukasiTap,
+  });
 
   @override
   State<BerandaTab> createState() => _BerandaTabState();
@@ -39,6 +49,7 @@ class BerandaTab extends StatefulWidget {
 
 class _BerandaTabState extends State<BerandaTab> {
   bool _saldoTersembunyi = false;
+  bool _adaNotifBaru = false;
 
   // ===== DATA DARI API (GET /api/dashboard) =====
   bool _loading = true;
@@ -64,6 +75,7 @@ class _BerandaTabState extends State<BerandaTab> {
   void initState() {
     super.initState();
     _muat();
+    _cekNotif();
   }
 
   Future<void> _muat() async {
@@ -105,6 +117,18 @@ class _BerandaTabState extends State<BerandaTab> {
     }
   }
 
+  /// Cek apakah masih ada notifikasi yang belum dibaca (untuk titik merah lonceng).
+  Future<void> _cekNotif() async {
+    try {
+      final res = await ApiService().getNotifikasi();
+      final dibaca = await NotifikasiStore.ambil();
+      final ids = (res.data['data'] as List).map((e) => '${e['id']}');
+      if (mounted) {
+        setState(() => _adaNotifBaru = ids.any((id) => !dibaca.contains(id)));
+      }
+    } catch (_) {}
+  }
+
   /// Ikon + warna dipilih dari nama jenis sampah.
   _HargaItem _hargaItemDari(String nama, int harga) {
     final n = nama.toLowerCase();
@@ -120,6 +144,35 @@ class _BerandaTabState extends State<BerandaTab> {
   String _formatNomor(int n) => 'A-${n.toString().padLeft(3, '0')}';
 
   int get _sisaSebelumKamu => _nomorKamu - _nomorDilayani - 1;
+
+  Future<void> _bukaSaldo() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const SaldoInsentifPage()),
+    );
+    if (mounted) {
+      _muat(); // segarkan saldo setelah kembali
+      _cekNotif();
+    }
+  }
+
+  Future<void> _bukaNotifikasi() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const NotifikasiPage()),
+    );
+    if (mounted) _cekNotif(); // titik merah hilang kalau sudah dibaca semua
+  }
+
+  void _bukaRiwayat() {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const RiwayatTransaksiPage()),
+    );
+  }
+
+  void _bukaStatusAntrean() {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const SetoranStatusPage()),
+    );
+  }
 
   void _soon(String fitur) {
     ScaffoldMessenger.of(context).showSnackBar(
@@ -148,7 +201,10 @@ class _BerandaTabState extends State<BerandaTab> {
       );
     }
     return RefreshIndicator(
-      onRefresh: _muat,
+      onRefresh: () async {
+        await _muat();
+        await _cekNotif();
+      },
       child: SingleChildScrollView(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
@@ -253,7 +309,7 @@ class _BerandaTabState extends State<BerandaTab> {
         const SizedBox(width: 8),
         InkWell(
           borderRadius: BorderRadius.circular(16),
-          onTap: () => _soon('Notifikasi'),
+          onTap: _bukaNotifikasi,
           child: Container(
             width: 46,
             height: 46,
@@ -262,15 +318,16 @@ class _BerandaTabState extends State<BerandaTab> {
               alignment: Alignment.center,
               children: [
                 const Icon(Icons.notifications_none, color: kTextDark),
-                Positioned(
-                  top: 11,
-                  right: 12,
-                  child: Container(
-                    width: 9,
-                    height: 9,
-                    decoration: const BoxDecoration(color: Colors.red, shape: BoxShape.circle),
+                if (_adaNotifBaru)
+                  Positioned(
+                    top: 11,
+                    right: 12,
+                    child: Container(
+                      width: 9,
+                      height: 9,
+                      decoration: const BoxDecoration(color: Colors.red, shape: BoxShape.circle),
+                    ),
                   ),
-                ),
               ],
             ),
           ),
@@ -323,9 +380,9 @@ class _BerandaTabState extends State<BerandaTab> {
           const SizedBox(height: 16),
           Row(
             children: [
-              Expanded(child: _pillButton('Tarik Saldo', Icons.payments_outlined, filled: true, onTap: () => _soon('Tarik saldo'))),
+              Expanded(child: _pillButton('Tarik Saldo', Icons.payments_outlined, filled: true, onTap: _bukaSaldo)),
               const SizedBox(width: 12),
-              Expanded(child: _pillButton('Riwayat', Icons.history, filled: false, onTap: () => _soon('Riwayat'))),
+              Expanded(child: _pillButton('Riwayat', Icons.history, filled: false, onTap: _bukaRiwayat)),
             ],
           ),
         ],
@@ -482,7 +539,7 @@ class _BerandaTabState extends State<BerandaTab> {
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton.icon(
-                    onPressed: () => _soon('Status antrean'),
+                    onPressed: _bukaStatusAntrean,
                     icon: const Icon(Icons.qr_code_2, color: Colors.white),
                     label: const Text('Lihat Status Antrean',
                         style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold)),
@@ -523,8 +580,8 @@ class _BerandaTabState extends State<BerandaTab> {
           mainAxisAlignment: MainAxisAlignment.spaceAround,
           children: [
             _aksiItem('Setor Sampah', Icons.recycling, filled: true, onTap: widget.onSetorTap),
-            _aksiItem('Lihat Antrean', Icons.confirmation_number_outlined, onTap: () => _soon('Antrean')),
-            _aksiItem('Tarik Saldo', Icons.account_balance_wallet_outlined, onTap: () => _soon('Tarik saldo')),
+            _aksiItem('Lihat Antrean', Icons.confirmation_number_outlined, onTap: _bukaStatusAntrean),
+            _aksiItem('Tarik Saldo', Icons.account_balance_wallet_outlined, onTap: _bukaSaldo),
           ],
         ),
       ],
@@ -635,7 +692,7 @@ class _BerandaTabState extends State<BerandaTab> {
                   style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: kTextDark)),
             ),
             InkWell(
-              onTap: () => _soon('Katalog harga'),
+              onTap: widget.onEdukasiTap, // buka tab Edukasi (Cek Sampah Saya)
               child: const Text('Katalog Lengkap',
                   style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: kLinkBlue)),
             ),
@@ -706,34 +763,44 @@ class _BerandaTabState extends State<BerandaTab> {
 
   // ---------------- TIPS ----------------
   Widget _buildTips() {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(color: _kPanel, borderRadius: BorderRadius.circular(22)),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 50,
-            height: 50,
-            decoration: const BoxDecoration(color: Color(0xFF9DF5CF), shape: BoxShape.circle),
-            child: const Icon(Icons.lightbulb_outline, color: kDarkGreen, size: 26),
-          ),
-          const SizedBox(width: 14),
-          const Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Tips Pilah Hari Ini  ✨',
-                    style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: kDarkGreen)),
-                SizedBox(height: 4),
-                Text(
-                  'Keringkan botol plastik dan pipihkan sebelum disetor untuk mempermudah penimbangan dan menghemat ruang wadahmu!',
-                  style: TextStyle(fontSize: 13.5, color: kTextGray, height: 1.45),
+    return Material(
+      color: _kPanel,
+      borderRadius: BorderRadius.circular(22),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(22),
+        onTap: widget.onEdukasiTap, // buka tab Edukasi
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 50,
+                height: 50,
+                decoration: const BoxDecoration(color: Color(0xFF9DF5CF), shape: BoxShape.circle),
+                child: const Icon(Icons.lightbulb_outline, color: kDarkGreen, size: 26),
+              ),
+              const SizedBox(width: 14),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Tips Pilah Hari Ini  ✨',
+                        style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: kDarkGreen)),
+                    SizedBox(height: 4),
+                    Text(
+                      'Keringkan botol plastik dan pipihkan sebelum disetor untuk mempermudah penimbangan dan menghemat ruang wadahmu!',
+                      style: TextStyle(fontSize: 13.5, color: kTextGray, height: 1.45),
+                    ),
+                    SizedBox(height: 8),
+                    Text('Pelajari selengkapnya →',
+                        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: kDarkGreen)),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
