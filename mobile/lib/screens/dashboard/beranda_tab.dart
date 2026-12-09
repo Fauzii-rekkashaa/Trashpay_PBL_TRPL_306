@@ -174,6 +174,7 @@ class _BerandaTabState extends State<BerandaTab> {
     );
   }
 
+  // ignore: unused_element
   void _soon(String fitur) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text('$fitur belum tersedia'), duration: const Duration(seconds: 1)),

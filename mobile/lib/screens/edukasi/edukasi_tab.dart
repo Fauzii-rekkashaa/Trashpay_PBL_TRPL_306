@@ -15,7 +15,6 @@ const _kKategori = [
 ];
 
 const _kCokelatTua = Color(0xFF6B4A0F);
-const _kCokelat = Color(0xFF8A5A00);
 
 class _Modul {
   final String judul;

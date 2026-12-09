@@ -13,7 +13,6 @@ class _Warna {
   static const latar = Color(0xFFF3F8FF);
   static const panelBiru = Color(0xFFE6F3FF);
   static const abu = Color(0xFF5F6B76);
-  static const abuPill = Color(0xFFDDE6EE);
   static const bayangan = Color(0x14000000);
 }
 

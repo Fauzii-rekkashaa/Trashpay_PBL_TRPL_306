@@ -73,6 +73,7 @@ class _WargaDashboardScreenState extends State<WargaDashboardScreen> {
 }
 
 /// Halaman sementara untuk tab yang belum dibuat.
+// ignore: unused_element
 class _TabPlaceholder extends StatelessWidget {
   final String title;
   final IconData icon;
