@@ -1,8 +1,14 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import '../../services/api_service.dart';
 import '../auth/login_screen.dart';
 
-
+// =====================================================================
+// Tab Profil Warga
+// Taruh di: lib/screens/dashboard/profil_tab.dart
+//
+// Data diambil dari GET /api/profil.
+// =====================================================================
 
 const Color _kGreen = Color(0xFF1B5E20);
 const Color _kGreenMid = Color(0xFF2E7D32);
@@ -39,20 +45,21 @@ class ProfilData {
   final String level;
   final bool nikTerverifikasi;
 
-  // DUMMY
-  static const dummy = ProfilData(
-    nama: 'Fauzii',
-    status: 'Warga Aktif RT 04 / RW 08',
-    idWarga: 'W-PLM-04-0182',
-    nik: '2171012803950002',
-    noHp: '0812-7098-4321',
-    email: 'Fauzii@gmail.com',
-    alamat: 'Perumahan Plamo Garden Blok C3 No. 14, Batam Center',
-    kgDisetor: 112.5,
-    pohon: 6,
-    level: 'Pahlawan Hijau',
-    nikTerverifikasi: true,
-  );
+  factory ProfilData.fromJson(Map<String, dynamic> j) {
+    return ProfilData(
+      nama: (j['nama'] ?? '').toString(),
+      status: (j['status'] ?? '').toString(),
+      idWarga: (j['id_warga'] ?? '').toString(),
+      nik: (j['nik'] ?? '-').toString(),
+      noHp: (j['no_hp'] ?? '-').toString(),
+      email: (j['email'] ?? '-').toString(),
+      alamat: (j['alamat'] ?? '-').toString(),
+      kgDisetor: ((j['kg_disetor'] ?? 0) as num).toDouble(),
+      pohon: ((j['pohon'] ?? 0) as num).toInt(),
+      level: (j['level'] ?? '').toString(),
+      nikTerverifikasi: j['nik_terverifikasi'] == true,
+    );
+  }
 }
 
 class ProfilTab extends StatefulWidget {
@@ -67,10 +74,46 @@ class ProfilTab extends StatefulWidget {
 
 class _ProfilTabState extends State<ProfilTab> {
   final ApiService _api = ApiService();
-  bool _loading = false;
+  bool _loading = false; // true saat proses keluar akun
+  bool _memuat = true; // true saat mengambil profil
+  String? _error;
+  ProfilData? _data;
 
-  // TODO: ganti dengan data dari GET /api/user.
-  final ProfilData _data = ProfilData.dummy;
+  @override
+  void initState() {
+    super.initState();
+    _muatProfil();
+  }
+
+  Future<void> _muatProfil() async {
+    setState(() {
+      _memuat = true;
+      _error = null;
+    });
+    try {
+      final res = await _api.getProfil();
+      final data = ProfilData.fromJson(Map<String, dynamic>.from(res.data as Map));
+      if (!mounted) return;
+      setState(() {
+        _data = data;
+        _memuat = false;
+      });
+    } on DioException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _memuat = false;
+        _error = e.response?.statusCode == 401
+            ? 'Sesi habis. Silakan keluar lalu masuk lagi.'
+            : 'Gagal memuat profil. Periksa koneksi lalu coba lagi.';
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _memuat = false;
+        _error = 'Gagal memuat profil. Coba lagi.';
+      });
+    }
+  }
 
   Future<void> _keluar() async {
     final yakin = await showDialog<bool>(
@@ -93,7 +136,11 @@ class _ProfilTabState extends State<ProfilTab> {
     if (yakin != true || !mounted) return;
 
     setState(() => _loading = true);
-    await _api.logout(); // hapus token di server + di HP (aman walau server gagal)
+    try {
+      await _api.logout(); // hapus token di server + di HP
+    } catch (_) {
+      // token lama bisa saja sudah tidak berlaku; tetap lanjut ke halaman masuk
+    }
     if (!mounted) return;
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => const LoginScreen()),
@@ -109,6 +156,8 @@ class _ProfilTabState extends State<ProfilTab> {
 
   @override
   Widget build(BuildContext context) {
+    final d = _data;
+
     return Container(
       color: _kBg,
       child: SingleChildScrollView(
@@ -118,24 +167,33 @@ class _ProfilTabState extends State<ProfilTab> {
           children: [
             _topBar(),
             const SizedBox(height: 10),
-            _resmiRow(),
-            const SizedBox(height: 14),
-            _kartuProfil(),
-            const SizedBox(height: 14),
-            _kartuDampak(),
-            const SizedBox(height: 20),
-            _judulData(),
-            const SizedBox(height: 10),
-            _kartuData(),
-            const SizedBox(height: 20),
-            const Text('Layanan & Bantuan',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: _kText)),
-            const SizedBox(height: 10),
-            _kartuLayanan(),
-            const SizedBox(height: 16),
-            _tombolKeluar(),
-            const SizedBox(height: 18),
-            _footer(),
+            if (_memuat)
+              const Padding(
+                padding: EdgeInsets.only(top: 120),
+                child: Center(child: CircularProgressIndicator(color: _kGreenMid)),
+              )
+            else if (d == null)
+              _tampilanGagal()
+            else ...[
+              _resmiRow(),
+              const SizedBox(height: 14),
+              _kartuProfil(d),
+              const SizedBox(height: 14),
+              _kartuDampak(d),
+              const SizedBox(height: 20),
+              _judulData(),
+              const SizedBox(height: 10),
+              _kartuData(d),
+              const SizedBox(height: 20),
+              const Text('Layanan & Bantuan',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: _kText)),
+              const SizedBox(height: 10),
+              _kartuLayanan(),
+              const SizedBox(height: 16),
+              _tombolKeluar(),
+              const SizedBox(height: 18),
+              _footer(),
+            ],
           ],
         ),
       ),
@@ -143,6 +201,32 @@ class _ProfilTabState extends State<ProfilTab> {
   }
 
   // ---------- bagian-bagian ----------
+
+  Widget _tampilanGagal() {
+    return Padding(
+      padding: const EdgeInsets.only(top: 100),
+      child: Column(
+        children: [
+          const Icon(Icons.cloud_off_rounded, size: 48, color: _kTextGray),
+          const SizedBox(height: 12),
+          Text(_error ?? 'Gagal memuat profil.',
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 14, color: _kTextGray)),
+          const SizedBox(height: 16),
+          FilledButton(
+            onPressed: _muatProfil,
+            style: FilledButton.styleFrom(backgroundColor: _kGreen),
+            child: const Text('Coba Lagi'),
+          ),
+          const SizedBox(height: 10),
+          TextButton(
+            onPressed: _loading ? null : _keluar,
+            child: const Text('Keluar dari Akun', style: TextStyle(color: _kRed)),
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _topBar() {
     return SizedBox(
@@ -225,7 +309,7 @@ class _ProfilTabState extends State<ProfilTab> {
         ],
       );
 
-  Widget _kartuProfil() {
+  Widget _kartuProfil(ProfilData d) {
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 22, 16, 18),
       decoration: _kartu(),
@@ -270,7 +354,7 @@ class _ProfilTabState extends State<ProfilTab> {
             ),
           ),
           const SizedBox(height: 12),
-          Text(_data.nama,
+          Text(d.nama,
               textAlign: TextAlign.center,
               style: const TextStyle(
                   fontSize: 22, fontWeight: FontWeight.w800, color: _kText)),
@@ -287,7 +371,7 @@ class _ProfilTabState extends State<ProfilTab> {
                 const CircleAvatar(radius: 4, backgroundColor: _kGreen),
                 const SizedBox(width: 8),
                 Flexible(
-                  child: Text(_data.status,
+                  child: Text(d.status,
                       style: const TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w800,
@@ -297,14 +381,14 @@ class _ProfilTabState extends State<ProfilTab> {
             ),
           ),
           const SizedBox(height: 8),
-          Text('ID: ${_data.idWarga}',
+          Text('ID: ${d.idWarga}',
               style: const TextStyle(fontSize: 11.5, color: _kTextGray)),
         ],
       ),
     );
   }
 
-  Widget _kartuDampak() {
+  Widget _kartuDampak(ProfilData d) {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -342,17 +426,17 @@ class _ProfilTabState extends State<ProfilTab> {
           Row(
             children: [
               Expanded(
-                child: _statBox(Icons.workspace_premium_outlined, _data.level,
+                child: _statBox(Icons.workspace_premium_outlined, d.level,
                     'Tingkat 3', kecil: true),
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: _statBox(Icons.hourglass_bottom_rounded,
-                    _data.kgDisetor.toString(), 'Kg Disetor'),
+                    d.kgDisetor.toString(), 'Kg Disetor'),
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: _statBox(Icons.park_rounded, '${_data.pohon}', 'Pohon Lestari'),
+                child: _statBox(Icons.park_rounded, '${d.pohon}', 'Pohon Lestari'),
               ),
             ],
           ),
@@ -414,23 +498,23 @@ class _ProfilTabState extends State<ProfilTab> {
     );
   }
 
-  Widget _kartuData() {
+  Widget _kartuData(ProfilData d) {
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
       decoration: _kartu(),
       child: Column(
         children: [
-          _barisData(Icons.badge_outlined, 'Nama Lengkap', _data.nama),
+          _barisData(Icons.badge_outlined, 'Nama Lengkap', d.nama),
           _barisData(
             Icons.fingerprint_rounded,
             'Nomor Induk Kependudukan (NIK)',
-            _data.nik,
-            badge: _data.nikTerverifikasi ? 'Terverifikasi RT' : null,
+            d.nik,
+            badge: d.nikTerverifikasi ? 'Terverifikasi RT' : null,
           ),
-          _barisData(Icons.phone_outlined, 'Nomor WhatsApp', _data.noHp),
-          _barisData(Icons.mail_outline_rounded, 'Alamat Email', _data.email,
+          _barisData(Icons.phone_outlined, 'Nomor WhatsApp', d.noHp),
+          _barisData(Icons.mail_outline_rounded, 'Alamat Email', d.email,
               nilaiBold: false),
-          _barisData(Icons.location_on_outlined, 'Alamat Domisili', _data.alamat,
+          _barisData(Icons.location_on_outlined, 'Alamat Domisili', d.alamat,
               nilaiBold: false, terakhir: true),
         ],
       ),

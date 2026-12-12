@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\RiwayatTransaksiController;
 use App\Http\Controllers\Api\SaldoController;
 use App\Http\Controllers\Api\NotifikasiController;
+use App\Http\Controllers\Api\ProfilController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -46,4 +47,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/penarikan', [SaldoController::class, 'tarik']);
 
     Route::get('/notifikasi', [NotifikasiController::class, 'index']);
+
+    // Profil user (hanya menampilkan data milik user yang sedang login)
+    Route::get('/profil', [ProfilController::class, 'show']);
 });

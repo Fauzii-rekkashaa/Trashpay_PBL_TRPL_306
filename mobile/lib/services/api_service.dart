@@ -65,6 +65,12 @@ class ApiService {
     await _storage.delete(key: 'auth_token');
   }
 
+  // ===== PROFIL =====
+  /// GET /api/profil -> data profil milik user yang sedang login.
+  Future<Response> getProfil() async {
+    return await _dio.get('/profil');
+  }
+
   // ===== SETORAN =====
   Future<Response> getJenisSampah() async {
     return await _dio.get('/jenis-sampah');
