@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
+use App\Support\StatusJenis;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -94,7 +95,14 @@ class PenimbanganSetoranController extends Controller
             $items = [['jenis_id' => $t->jenis_id, 'berat' => (float) $t->berat_kg]];
         }
 
-        $jenis = DB::table('jenis_sampah')->orderBy('nama')->get(['id', 'nama', 'harga_per_kg'])
+        // Jenis "Tidak Diterima" disembunyikan, kecuali yang sudah ada di daftar timbangan ini
+        $dipakai = collect($items)->pluck('jenis_id')->map(fn ($x) => (int) $x)->all();
+        $ditolak = array_diff(StatusJenis::tidakDiterima(), $dipakai);
+
+        $jenis = DB::table('jenis_sampah')
+            ->whereNotIn('id', $ditolak)
+            ->orderBy('nama')
+            ->get(['id', 'nama', 'harga_per_kg'])
             ->map(fn ($j) => [
                 'id'    => $j->id,
                 'nama'  => $j->nama,
@@ -137,6 +145,9 @@ class PenimbanganSetoranController extends Controller
         $ids = collect($v['items'])->pluck('jenis_id')->map(fn ($x) => (int) $x);
         if ($ids->count() !== $ids->unique()->count()) {
             return response()->json(['message' => 'Jenis sampah tidak boleh dobel.'], 422);
+        }
+        if (array_intersect($ids->all(), StatusJenis::tidakDiterima())) {
+            return response()->json(['message' => 'Ada jenis sampah yang sedang tidak diterima. Pilih jenis lain.'], 422);
         }
 
         return DB::transaction(function () use ($request, $id, $v) {
