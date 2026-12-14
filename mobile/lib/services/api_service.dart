@@ -58,11 +58,66 @@ class ApiService {
 
   Future<void> saveToken(String token) async {
     await _storage.write(key: 'auth_token', value: token);
+    // Ada login berhasil di ponsel ini: pemberitahuan pendaftaran tidak diperlukan lagi.
+    await clearPendingIdentitas();
   }
 
   Future<void> logout() async {
     await _dio.post('/logout');
     await _storage.delete(key: 'auth_token');
+  }
+
+  // ===== PEMBERITAHUAN "AKUN DITERIMA" =====
+  static const String _kPendingIdentitas = 'pending_identitas';
+  static const String _kPendingWaktu = 'pending_waktu';
+  static const Duration _kPendingBatas = Duration(days: 7);
+
+  /// Dipanggil setelah daftar berhasil: ingat identitas warga di ponsel ini.
+  Future<void> savePendingIdentitas(String identitas) async {
+    await _storage.write(key: _kPendingIdentitas, value: identitas);
+    await _storage.write(
+      key: _kPendingWaktu,
+      value: DateTime.now().millisecondsSinceEpoch.toString(),
+    );
+  }
+
+  /// Identitas yang menunggu kabar diterima. Null jika tidak ada atau sudah lewat 7 hari.
+  Future<String?> getPendingIdentitas() async {
+    final identitas = await _storage.read(key: _kPendingIdentitas);
+    final waktuStr = await _storage.read(key: _kPendingWaktu);
+    if (identitas == null || identitas.isEmpty || waktuStr == null) return null;
+
+    final waktu = int.tryParse(waktuStr);
+    if (waktu == null) {
+      await clearPendingIdentitas();
+      return null;
+    }
+
+    final umur = DateTime.now()
+        .difference(DateTime.fromMillisecondsSinceEpoch(waktu));
+    if (umur > _kPendingBatas) {
+      await clearPendingIdentitas();
+      return null;
+    }
+    return identitas;
+  }
+
+  Future<void> clearPendingIdentitas() async {
+    await _storage.delete(key: _kPendingIdentitas);
+    await _storage.delete(key: _kPendingWaktu);
+  }
+
+  /// GET /api/status-akun -> true hanya jika akun sudah diterima pengurus.
+  Future<bool> cekDiterima(String identitas) async {
+    try {
+      final res = await _dio.get('/status-akun', queryParameters: {
+        'identitas': identitas,
+      });
+      final data = res.data;
+      return data is Map && data['diterima'] == true;
+    } catch (_) {
+      return false;
+    }
   }
 
   // ===== PROFIL =====

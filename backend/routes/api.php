@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\RiwayatTransaksiController;
 use App\Http\Controllers\Api\SaldoController;
 use App\Http\Controllers\Api\NotifikasiController;
 use App\Http\Controllers\Api\ProfilController;
+use App\Http\Controllers\Api\StatusAkunController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -24,6 +25,10 @@ Route::post('/forgot-password', [ForgotPasswordController::class, 'send'])
 
 Route::post('/reset-password', [ForgotPasswordController::class, 'reset'])
     ->middleware('throttle:5,1');
+
+// Pemberitahuan "akun sudah diterima" di halaman login (hanya true/false)
+Route::get('/status-akun', [StatusAkunController::class, 'diterima'])
+    ->middleware('throttle:20,1');
 
 // ---------- Perlu login (Sanctum) ----------
 Route::middleware('auth:sanctum')->group(function () {

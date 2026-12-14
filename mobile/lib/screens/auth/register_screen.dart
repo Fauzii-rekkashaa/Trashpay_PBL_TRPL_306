@@ -183,6 +183,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
         ),
       );
 
+      await _apiService.savePendingIdentitas(_emailController.text.trim());
+
       _goToLogin();
     } catch (e) {
       if (!mounted) return;

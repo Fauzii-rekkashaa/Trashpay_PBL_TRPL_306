@@ -33,13 +33,34 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _obscurePassword = true;
   bool _ingatSaya = false; // TODO: hubungkan ke penyimpanan sesi di ApiService bila dibutuhkan
   bool _isLoading = false;
+  bool _tampilDiterima = false; // pemberitahuan "akun sudah diterima" (muncul sekali)
   String? _errorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _cekStatusPendaftaran();
+  }
 
   @override
   void dispose() {
     _identitasController.dispose();
     _passwordController.dispose();
     super.dispose();
+  }
+
+  /// Jika ponsel ini baru dipakai daftar dan akunnya sudah diterima pengurus,
+  /// tampilkan pemberitahuan satu kali lalu hapus ingatannya.
+  Future<void> _cekStatusPendaftaran() async {
+    final identitas = await _apiService.getPendingIdentitas();
+    if (identitas == null) return;
+
+    final diterima = await _apiService.cekDiterima(identitas);
+    if (!mounted || !diterima) return;
+
+    await _apiService.clearPendingIdentitas();
+    if (!mounted) return;
+    setState(() => _tampilDiterima = true);
   }
 
   /// Email dikirim apa adanya. Nomor HP (0812-7098-4321 / +62812...) dinormalkan ke 0812...
@@ -140,6 +161,10 @@ class _LoginScreenState extends State<LoginScreen> {
             children: [
               const _BrandHeader(),
               const SizedBox(height: 22),
+              if (_tampilDiterima) ...[
+                const _DiterimaBanner(),
+                const SizedBox(height: 16),
+              ],
               _buildFormCard(),
               const SizedBox(height: 22),
               _buildRegisterLink(),
@@ -413,6 +438,54 @@ class _LoginScreenState extends State<LoginScreen> {
 // =====================================================================
 // Komponen khusus layar ini
 // =====================================================================
+
+class _DiterimaBanner extends StatelessWidget {
+  const _DiterimaBanner();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: _kQuoteBg,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: kDarkGreen.withValues(alpha: 0.35)),
+      ),
+      child: const Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          CircleAvatar(
+            radius: 18,
+            backgroundColor: _kMint,
+            child: Icon(Icons.check_rounded, size: 20, color: kDarkGreen),
+          ),
+          SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'AKUN DITERIMA',
+                  style: TextStyle(
+                    fontSize: 11,
+                    letterSpacing: 0.5,
+                    fontWeight: FontWeight.w800,
+                    color: kDarkGreen,
+                  ),
+                ),
+                SizedBox(height: 4),
+                Text(
+                  'Akun yang kamu daftarkan sudah diverifikasi pengurus. Silakan masuk.',
+                  style: TextStyle(fontSize: 13.5, height: 1.45, color: kTextDark),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 class _BrandHeader extends StatelessWidget {
   const _BrandHeader();

@@ -156,6 +156,19 @@ class VerifikasiAkunController extends Controller
 
             DB::table('users')->where('id', $id)->update(['status_akun' => $nilai[$tujuan]]);
 
+            // Notifikasi untuk warga
+            $diterima = $tujuan === 'aktif';
+            DB::table('notifikasi')->insert([
+                'user_id'    => $id,
+                'judul'      => $diterima ? 'Akun diverifikasi' : 'Verifikasi akun ditolak',
+                'isi'        => $diterima
+                    ? 'Akun kamu sudah aktif. Silakan masuk dan mulai menyetor sampah.'
+                    : 'Pendaftaran kamu belum dapat disetujui. Hubungi pengurus untuk informasi lebih lanjut.',
+                'dibaca'     => 0,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
             $p = Auth::user();
             DB::table('audit_log')->insert([
                 'user_id'     => $p->id,

@@ -68,6 +68,20 @@ class NotifikasiController extends Controller
             ];
         }
 
+        // Notifikasi dari tabel notifikasi (contoh: akun diverifikasi pengurus)
+        $akun = DB::table('notifikasi')
+            ->where('user_id', $uid)->orderByDesc('created_at')->limit(20)->get();
+
+        foreach ($akun as $n) {
+            $items[] = [
+                'id' => 'notif-' . $n->id,
+                'kategori' => 'sistem',
+                'judul' => $n->judul,
+                'isi' => $n->isi,
+                'waktu' => Carbon::parse($n->created_at ?? now())->toIso8601String(),
+            ];
+        }
+
         // Tips statis (kategori sistem), supaya filter "Sistem RT" tidak kosong
         $items[] = [
             'id' => 'sistem-tips-1',
