@@ -60,6 +60,7 @@ class FotoSetoran {
 }
 
 class SetoranDraft {
+  int jenisId; // id jenis_sampah di server (0 = data contoh)
   String jenisNama; // contoh: Plastik (Botol PET Bersih)
   String kategoriLabel; // contoh: Kategori Daur Ulang Grade A
   String labelPendek; // contoh: Plastik PET
@@ -73,6 +74,7 @@ class SetoranDraft {
   int kloter = 0;
 
   SetoranDraft({
+    this.jenisId = 0,
     required this.jenisNama,
     required this.tarifPerKg,
     this.kategoriLabel = 'Kategori Daur Ulang',
@@ -91,16 +93,29 @@ class SlotKloter {
   final String nama;
   final String jam;
   final String info;
-  final int nomor;
+  final int nomor; // nomor urut (perkiraan sebelum kirim, nomor asli setelah berhasil)
   final bool penuh;
   final bool disarankan;
-  const SlotKloter(this.nama, this.jam, this.info, this.nomor, {this.penuh = false, this.disarankan = false});
+  final int jadwalId; // id jadwal_penyetoran di server (0 = data contoh)
+  final String tanggal; // Y-m-d
+  const SlotKloter(
+    this.nama,
+    this.jam,
+    this.info,
+    this.nomor, {
+    this.penuh = false,
+    this.disarankan = false,
+    this.jadwalId = 0,
+    this.tanggal = '',
+  });
 }
 
-const kSlots = [
-  SlotKloter('Kloter 1', '08:30 – 09:30', 'Tersedia • Arus antrean lancar', 12, disarankan: true),
-  SlotKloter('Kloter 2', '09:30 – 10:30', 'Tersedia • Sisa 4 kuota warga', 18),
-  SlotKloter('Kloter 3', '10:30 – 11:30', 'Kapasitas penimbangan penuh', 0, penuh: true),
+/// Slot untuk tanggal yang dipilih. Diisi dari server oleh halaman formulir.
+/// Awalnya berisi data contoh supaya halaman lain (mis. status dari beranda) tidak kosong.
+List<SlotKloter> kSlots = [
+  const SlotKloter('Kloter 1', '08:30 – 09:30', 'Tersedia • Arus antrean lancar', 12, disarankan: true),
+  const SlotKloter('Kloter 2', '09:30 – 10:30', 'Tersedia • Sisa 4 kuota warga', 18),
+  const SlotKloter('Kloter 3', '10:30 – 11:30', 'Kapasitas penimbangan penuh', 0, penuh: true),
 ];
 
 // ---------------------------------------------------------------------------

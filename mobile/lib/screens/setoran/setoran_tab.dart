@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../services/api_service.dart';
 import 'setoran_foto_page.dart';
 import 'setoran_shared.dart';
 
@@ -45,69 +46,56 @@ String _rupiah(int v) {
   return b.toString();
 }
 
-// DUMMY: ganti dengan data dari API.
-const List<JenisSampahItem> _kDummyJenis = [
-  JenisSampahItem(
-    id: 1,
-    nama: 'Plastik',
-    deskripsi: 'Botol, Gelas, Emberan',
-    harga: 3500,
+/// Ikon, warna, dan foto menurut kategori dari server.
+JenisSampahItem _dariServer(Map e) {
+  final id = int.tryParse('${e['id']}') ?? 0;
+  final nama = '${e['nama'] ?? ''}';
+  final kategori = '${e['kategori'] ?? 'Lainnya'}';
+
+  final hargaRaw = e['harga_per_kg'];
+  final harga = (hargaRaw is num ? hargaRaw : (num.tryParse('$hargaRaw') ?? 0)).round();
+
+  IconData ikon;
+  Color warna;
+  String asset;
+  switch (kategori) {
+    case 'Plastik':
+      ikon = Icons.recycling_rounded;
+      warna = const Color(0xFF8CC7D9);
+      asset = 'assets/images/sampah/plastik.png';
+      break;
+    case 'Kertas':
+      ikon = Icons.description_outlined;
+      warna = const Color(0xFFE0C9A6);
+      asset = 'assets/images/sampah/kertas.png';
+      break;
+    case 'Logam':
+      ikon = Icons.hardware_rounded;
+      warna = const Color(0xFFB0BEC5);
+      asset = 'assets/images/sampah/logam.png';
+      break;
+    case 'Kaca':
+      ikon = Icons.wine_bar_outlined;
+      warna = const Color(0xFF9CCC9C);
+      asset = 'assets/images/sampah/kaca.png';
+      break;
+    default:
+      ikon = Icons.oil_barrel_outlined;
+      warna = const Color(0xFFD7C28F);
+      asset = 'assets/images/sampah/lainnya.png';
+  }
+
+  return JenisSampahItem(
+    id: id,
+    nama: nama,
+    deskripsi: kategori,
+    harga: harga,
     satuan: 'kg',
-    icon: Icons.recycling_rounded,
-    warna: Color(0xFF8CC7D9),
-    fotoAsset: 'assets/images/sampah/plastik.png',
-  ),
-  JenisSampahItem(
-    id: 2,
-    nama: 'Kertas',
-    deskripsi: 'HVS, Majalah, Koran',
-    harga: 2000,
-    satuan: 'kg',
-    icon: Icons.description_outlined,
-    warna: Color(0xFFE0C9A6),
-    fotoAsset: 'assets/images/sampah/kertas.png',
-  ),
-  JenisSampahItem(
-    id: 3,
-    nama: 'Kardus',
-    deskripsi: 'Dus, Karton, Kemasan',
-    harga: 1800,
-    satuan: 'kg',
-    icon: Icons.inventory_2_outlined,
-    warna: Color(0xFFC9A87C),
-    fotoAsset: 'assets/images/sampah/kardus.png',
-  ),
-  JenisSampahItem(
-    id: 4,
-    nama: 'Logam',
-    deskripsi: 'Kaleng, Aluminium, Tembaga',
-    harga: 9000,
-    satuan: 'kg',
-    icon: Icons.hardware_rounded,
-    warna: Color(0xFFB0BEC5),
-    fotoAsset: 'assets/images/sampah/logam.png',
-  ),
-  JenisSampahItem(
-    id: 5,
-    nama: 'Botol Kaca',
-    deskripsi: 'Sirop, kecap, beling',
-    harga: 1200,
-    satuan: 'kg',
-    icon: Icons.wine_bar_outlined,
-    warna: Color(0xFF9CCC9C),
-    fotoAsset: 'assets/images/sampah/kaca.png',
-  ),
-  JenisSampahItem(
-    id: 6,
-    nama: 'Lainnya',
-    deskripsi: 'Minyak jelantah, aki',
-    harga: 6500,
-    satuan: 'L',
-    icon: Icons.oil_barrel_outlined,
-    warna: Color(0xFFD7C28F),
-    fotoAsset: 'assets/images/sampah/lainnya.png',
-  ),
-];
+    icon: ikon,
+    warna: warna,
+    fotoAsset: asset,
+  );
+}
 
 class SetoranTab extends StatefulWidget {
   const SetoranTab({super.key, this.onBack, this.onLanjut});
@@ -123,9 +111,47 @@ class SetoranTab extends StatefulWidget {
 }
 
 class _SetoranTabState extends State<SetoranTab> {
-  // TODO: ganti dengan data dari API (GET /api/jenis-sampah).
-  final List<JenisSampahItem> _jenis = _kDummyJenis;
+  final ApiService _api = ApiService();
+
+  List<JenisSampahItem> _jenis = [];
   JenisSampahItem? _dipilih;
+  bool _memuat = true;
+  String? _galat;
+
+  @override
+  void initState() {
+    super.initState();
+    _muat();
+  }
+
+  Future<void> _muat() async {
+    setState(() {
+      _memuat = true;
+      _galat = null;
+    });
+    try {
+      final res = await _api.getJenisSampah();
+      final data = res.data is Map ? res.data['data'] : null;
+      final hasil = <JenisSampahItem>[];
+      if (data is List) {
+        for (final e in data) {
+          if (e is Map) hasil.add(_dariServer(e));
+        }
+      }
+      if (!mounted) return;
+      setState(() {
+        _jenis = hasil;
+        _dipilih = null;
+        _memuat = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _galat = 'Jenis sampah belum bisa dimuat. Periksa koneksi lalu coba lagi.';
+        _memuat = false;
+      });
+    }
+  }
 
   void _lanjut() {
     final p = _dipilih;
@@ -141,6 +167,7 @@ class _SetoranTabState extends State<SetoranTab> {
       MaterialPageRoute(
         builder: (_) => SetoranFotoPage(
           draft: SetoranDraft(
+            jenisId: p.id,
             jenisNama: p.nama,
             kategoriLabel: p.deskripsi,
             labelPendek: p.nama,
@@ -166,7 +193,7 @@ class _SetoranTabState extends State<SetoranTab> {
               const SizedBox(height: 14),
               _buildInfo(),
               const SizedBox(height: 16),
-              _buildGrid(),
+              _buildDaftar(),
               const SizedBox(height: 16),
               _buildGotongRoyong(),
             ],
@@ -285,6 +312,45 @@ class _SetoranTabState extends State<SetoranTab> {
         ],
       ),
     );
+  }
+
+  Widget _kotakPesan(String teks, {bool ulang = false}) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Column(
+        children: [
+          Text(
+            teks,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 13, height: 1.45, color: _kText),
+          ),
+          if (ulang) ...[
+            const SizedBox(height: 10),
+            TextButton(
+              onPressed: _muat,
+              child: const Text('Coba lagi',
+                  style: TextStyle(fontWeight: FontWeight.w800, color: _kGreenMid)),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDaftar() {
+    if (_memuat) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 40),
+        child: Center(child: CircularProgressIndicator(color: _kGreen)),
+      );
+    }
+    if (_galat != null) return _kotakPesan(_galat!, ulang: true);
+    if (_jenis.isEmpty) return _kotakPesan('Belum ada jenis sampah yang diterima saat ini.', ulang: true);
+    return _buildGrid();
   }
 
   Widget _buildGrid() {

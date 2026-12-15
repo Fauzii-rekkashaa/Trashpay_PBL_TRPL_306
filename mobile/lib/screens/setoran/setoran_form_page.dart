@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../services/api_service.dart';
 import 'setoran_konfirmasi_page.dart';
 import 'setoran_shared.dart';
 
@@ -16,6 +17,12 @@ class SetoranFormPage extends StatefulWidget {
 class _SetoranFormPageState extends State<SetoranFormPage> {
   late final TextEditingController _deskripsi;
   late final TextEditingController _catatan;
+  final ApiService _api = ApiService();
+
+  bool _memuat = true;
+  String? _galat;
+  List<Map<String, dynamic>> _jadwal = []; // semua jadwal dari server (maks. 14 hari ke depan)
+  List<SlotKloter> _slots = []; // slot untuk tanggal yang dipilih
 
   SetoranDraft get d => widget.draft;
 
@@ -24,6 +31,7 @@ class _SetoranFormPageState extends State<SetoranFormPage> {
     super.initState();
     _deskripsi = TextEditingController(text: d.deskripsi);
     _catatan = TextEditingController(text: d.catatan);
+    _muatJadwal();
   }
 
   @override
@@ -33,23 +41,141 @@ class _SetoranFormPageState extends State<SetoranFormPage> {
     super.dispose();
   }
 
+  String _ymd(DateTime t) =>
+      '${t.year}-${t.month.toString().padLeft(2, '0')}-${t.day.toString().padLeft(2, '0')}';
+
+  Future<void> _muatJadwal() async {
+    setState(() {
+      _memuat = true;
+      _galat = null;
+    });
+    try {
+      final res = await _api.getJadwalAntrean();
+      final data = res.data is Map ? res.data['data'] : null;
+      final batas = _ymd(DateTime.now().add(const Duration(days: 14)));
+
+      final list = <Map<String, dynamic>>[];
+      if (data is List) {
+        for (final e in data) {
+          if (e is! Map) continue;
+          final baris = Map<String, dynamic>.from(e);
+          final tgl = '${baris['tanggal']}';
+          if (tgl.length == 10 && tgl.compareTo(batas) <= 0) list.add(baris);
+        }
+      }
+      if (!mounted) return;
+
+      _jadwal = list;
+      final tersedia = _tanggalTersedia();
+      if (tersedia.isNotEmpty) {
+        // pilih tanggal pertama yang masih punya slot kosong, kalau tidak ada: tanggal pertama
+        final pertama = list.firstWhere(
+          (r) => r['bisa_daftar'] == true,
+          orElse: () => list.first,
+        );
+        final sekarang = _ymd(d.tanggal);
+        final adaBisa = list.any((r) => '${r['tanggal']}' == sekarang && r['bisa_daftar'] == true);
+        if (!adaBisa) d.tanggal = DateTime.parse('${pertama['tanggal']}');
+      }
+      _susunSlot();
+      setState(() => _memuat = false);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _galat = 'Jadwal belum bisa dimuat. Periksa koneksi lalu coba lagi.';
+        _memuat = false;
+      });
+    }
+  }
+
+  List<String> _tanggalTersedia() {
+    final s = <String>{};
+    for (final r in _jadwal) {
+      final t = '${r['tanggal']}';
+      if (t.length == 10) s.add(t);
+    }
+    final l = s.toList()..sort();
+    return l;
+  }
+
+  /// Susun slot kloter untuk tanggal yang dipilih dan simpan juga ke kSlots
+  /// (dipakai halaman konfirmasi, berhasil, dan status).
+  void _susunSlot() {
+    final tgl = _ymd(d.tanggal);
+    final baris = _jadwal.where((r) => '${r['tanggal']}' == tgl).toList()
+      ..sort((a, b) => '${a['mulai']}'.compareTo('${b['mulai']}'));
+
+    final idxPertama = baris.indexWhere((r) => r['bisa_daftar'] == true);
+    final hasil = <SlotKloter>[];
+
+    for (var i = 0; i < baris.length; i++) {
+      final r = baris[i];
+      final bisa = r['bisa_daftar'] == true;
+      final sisa = int.tryParse('${r['sisa']}') ?? 0;
+      final terisi = int.tryParse('${r['terisi']}') ?? 0;
+
+      final String info;
+      if (bisa) {
+        info = 'Tersedia • Sisa $sisa kuota warga';
+      } else if (sisa <= 0) {
+        info = 'Kapasitas penimbangan penuh';
+      } else {
+        info = '${r['alasan'] ?? 'Tidak tersedia'}';
+      }
+
+      hasil.add(SlotKloter(
+        'Kloter ${i + 1}',
+        '${r['mulai']} – ${r['selesai']}',
+        info,
+        terisi + 1,
+        penuh: !bisa,
+        disarankan: i == idxPertama,
+        jadwalId: int.tryParse('${r['id']}') ?? 0,
+        tanggal: tgl,
+      ));
+    }
+
+    _slots = hasil;
+    d.kloter = idxPertama < 0 ? 0 : idxPertama;
+    if (hasil.isNotEmpty) kSlots = List<SlotKloter>.of(hasil);
+  }
+
   void _ubahBerat(double delta) {
     final baru = (d.beratKg + delta).clamp(0.5, 50.0);
     setState(() => d.beratKg = double.parse(baru.toStringAsFixed(1)));
   }
 
   Future<void> _pilihTanggal() async {
+    final tersedia = _tanggalTersedia();
+    if (tersedia.isEmpty) return;
+
     final sekarang = DateTime.now();
+    final awal = DateTime(sekarang.year, sekarang.month, sekarang.day);
+    final akhirTersedia = DateTime.parse(tersedia.last);
+    final akhir = akhirTersedia.isBefore(awal) ? awal : akhirTersedia;
+
     final hasil = await showDatePicker(
       context: context,
       initialDate: d.tanggal,
-      firstDate: DateTime(sekarang.year, sekarang.month, sekarang.day),
-      lastDate: sekarang.add(const Duration(days: 14)),
+      firstDate: awal,
+      lastDate: akhir,
+      selectableDayPredicate: (day) => tersedia.contains(_ymd(day)),
     );
-    if (hasil != null) setState(() => d.tanggal = hasil);
+    if (hasil != null) {
+      setState(() {
+        d.tanggal = hasil;
+        _susunSlot();
+      });
+    }
   }
 
   void _lanjut() {
+    if (_slots.isEmpty || d.kloter >= _slots.length || _slots[d.kloter].penuh) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Pilih tanggal dan slot kedatangan yang masih tersedia.')),
+      );
+      return;
+    }
     d.deskripsi = _deskripsi.text.trim();
     d.catatan = _catatan.text.trim();
     Navigator.of(context).push(
@@ -126,7 +252,7 @@ class _SetoranFormPageState extends State<SetoranFormPage> {
               ),
             ),
             const SizedBox(height: 18),
-            sTombolBesar('Lanjut ke Konfirmasi Setoran', _lanjut),
+            sTombolBesar('Lanjut ke Konfirmasi Setoran', _memuat ? null : _lanjut),
             const SizedBox(height: 8),
             const Center(
               child: Text(
@@ -343,61 +469,84 @@ class _SetoranFormPageState extends State<SetoranFormPage> {
     );
   }
 
-  Widget _kartuWaktu() {
-    final slot = kSlots[d.kloter];
+  Widget _kotakInfo(String teks, {bool ulang = false}) {
     return Container(
       padding: const EdgeInsets.all(14),
-      decoration: sKartu(),
+      decoration: BoxDecoration(color: kKuningPucat, borderRadius: BorderRadius.circular(16)),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          sJudulKartu(
-            Icons.schedule_rounded,
-            'Waktu Antrean / Kedatangan ke Loket Bank Sampah',
-            kanan: sLencana('Wajib Pilih', latar: kHijauMuda, warnaTeks: const Color(0xFF0B5A22)),
-          ),
-          const SizedBox(height: 12),
-          InkWell(
-            borderRadius: BorderRadius.circular(16),
-            onTap: _pilihTanggal,
-            child: Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(color: kBiruPucat, borderRadius: BorderRadius.circular(16)),
-              child: Row(
-                children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: const BoxDecoration(color: kHijauMuda, shape: BoxShape.circle),
-                    child: const Icon(Icons.calendar_month_outlined, color: kHijauTua),
+          Text(teks,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 12.5, height: 1.4, color: kGelap)),
+          if (ulang)
+            TextButton(
+              onPressed: _muatJadwal,
+              child: const Text('Coba lagi',
+                  style: TextStyle(fontWeight: FontWeight.w800, color: kHijauTua)),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _kartuWaktu() {
+    final slot = (_slots.isEmpty || d.kloter >= _slots.length) ? null : _slots[d.kloter];
+
+    final isi = <Widget>[];
+    if (_memuat) {
+      isi.add(const Padding(
+        padding: EdgeInsets.all(16),
+        child: Center(child: CircularProgressIndicator(color: kHijauTua)),
+      ));
+    } else if (_galat != null) {
+      isi.add(_kotakInfo(_galat!, ulang: true));
+    } else if (_jadwal.isEmpty) {
+      isi.add(_kotakInfo('Belum ada jadwal penyetoran yang tersedia. Hubungi pengurus atau coba lagi nanti.',
+          ulang: true));
+    } else {
+      isi.addAll([
+        InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: _pilihTanggal,
+          child: Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(color: kBiruPucat, borderRadius: BorderRadius.circular(16)),
+            child: Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: const BoxDecoration(color: kHijauMuda, shape: BoxShape.circle),
+                  child: const Icon(Icons.calendar_month_outlined, color: kHijauTua),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(sTanggal(d.tanggal),
+                          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: kGelap)),
+                      const Text('Operasional Buka 08.00 - 16.00',
+                          style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: kHijauTeks)),
+                    ],
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(sTanggal(d.tanggal),
-                            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: kGelap)),
-                        const Text('Operasional Buka 08.00 - 16.00',
-                            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: kHijauTeks)),
-                      ],
-                    ),
-                  ),
-                  const Text('Pilih Tanggal',
-                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: kAbu)),
-                  const Icon(Icons.keyboard_arrow_down_rounded, color: kAbu),
-                ],
-              ),
+                ),
+                const Text('Pilih Tanggal',
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: kAbu)),
+                const Icon(Icons.keyboard_arrow_down_rounded, color: kAbu),
+              ],
             ),
           ),
-          const SizedBox(height: 14),
-          const Text('PILIH SLOT KLOTER KEDATANGAN',
-              style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, letterSpacing: 0.5, color: kAbu)),
-          const SizedBox(height: 8),
-          for (var i = 0; i < kSlots.length; i++) ...[
-            _slotTile(i),
-            const SizedBox(height: 10),
-          ],
+        ),
+        const SizedBox(height: 14),
+        const Text('PILIH SLOT KLOTER KEDATANGAN',
+            style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, letterSpacing: 0.5, color: kAbu)),
+        const SizedBox(height: 8),
+        for (var i = 0; i < _slots.length; i++) ...[
+          _slotTile(i),
+          const SizedBox(height: 10),
+        ],
+        if (slot != null)
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(color: kKuningPucat, borderRadius: BorderRadius.circular(16)),
@@ -432,13 +581,29 @@ class _SetoranFormPageState extends State<SetoranFormPage> {
               ],
             ),
           ),
+      ]);
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: sKartu(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          sJudulKartu(
+            Icons.schedule_rounded,
+            'Waktu Antrean / Kedatangan ke Loket Bank Sampah',
+            kanan: sLencana('Wajib Pilih', latar: kHijauMuda, warnaTeks: const Color(0xFF0B5A22)),
+          ),
+          const SizedBox(height: 12),
+          ...isi,
         ],
       ),
     );
   }
 
   Widget _slotTile(int i) {
-    final s = kSlots[i];
+    final s = _slots[i];
     final pilih = d.kloter == i && !s.penuh;
 
     if (s.penuh) {
@@ -531,10 +696,12 @@ class _SetoranFormPageState extends State<SetoranFormPage> {
       controller: c,
       minLines: baris,
       maxLines: baris == 1 ? 2 : baris + 1,
+      maxLength: 150,
       style: const TextStyle(fontSize: 14, color: kGelap),
       decoration: InputDecoration(
         hintText: hint,
         hintStyle: const TextStyle(fontSize: 13, color: kAbu),
+        counterText: '',
         filled: true,
         fillColor: kBiruPucat,
         contentPadding: const EdgeInsets.all(14),

@@ -127,16 +127,40 @@ class ApiService {
   }
 
   // ===== SETORAN =====
+  /// GET /api/jenis-sampah -> { data: [{ id, nama, harga_per_kg }] }
   Future<Response> getJenisSampah() async {
     return await _dio.get('/jenis-sampah');
   }
 
+  /// POST /api/setoran (multipart). Kolom: jenis_id, berat_kg, foto (opsional).
   Future<Response> ajukanSetoran(FormData data) async {
     return await _dio.post('/setoran', data: data);
   }
 
+  /// GET /api/riwayat-setoran -> { data: [{ id, jenis, berat_kg, nilai_rupiah, status, foto_path, tanggal }] }
   Future<Response> getRiwayatSetoran() async {
     return await _dio.get('/riwayat-setoran');
+  }
+
+  // ===== ANTREAN =====
+  /// GET /api/jadwal-antrean -> { data: [{ id, tanggal, label, lokasi, mulai, selesai, kuota, terisi, sisa, bisa_daftar, alasan }] }
+  Future<Response> getJadwalAntrean() async {
+    return await _dio.get('/jadwal-antrean');
+  }
+
+  /// POST /api/antrean -> { message, data: { id, nomor_antrean } }
+  Future<Response> daftarAntrean(int jadwalId) async {
+    return await _dio.post('/antrean', data: {'jadwal_id': jadwalId});
+  }
+
+  /// GET /api/antrean-saya -> { data: [{ id, nomor_antrean, status, di_depan, sedang_dilayani, ... }] }
+  Future<Response> getAntreanSaya() async {
+    return await _dio.get('/antrean-saya');
+  }
+
+  /// POST /api/antrean/{id}/batal
+  Future<Response> batalkanAntrean(int id) async {
+    return await _dio.post('/antrean/$id/batal');
   }
  
   // ===== DASHBOARD =====

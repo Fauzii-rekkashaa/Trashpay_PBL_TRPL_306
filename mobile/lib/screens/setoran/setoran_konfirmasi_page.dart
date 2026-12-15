@@ -1,4 +1,6 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import '../../services/api_service.dart';
 import 'setoran_berhasil_page.dart';
 import 'setoran_shared.dart';
 
@@ -14,15 +16,80 @@ class SetoranKonfirmasiPage extends StatefulWidget {
 }
 
 class _SetoranKonfirmasiPageState extends State<SetoranKonfirmasiPage> {
+  final ApiService _api = ApiService();
   bool _setuju = false;
+  bool _mengirim = false;
 
   SetoranDraft get d => widget.draft;
 
-  void _konfirmasi() {
-    // TODO: sambungkan ke API Laravel (POST /api/setoran) kalau endpoint-nya sudah siap.
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute(builder: (_) => SetoranBerhasilPage(draft: d)),
-    );
+  String _ymd(DateTime t) =>
+      '${t.year}-${t.month.toString().padLeft(2, '0')}-${t.day.toString().padLeft(2, '0')}';
+
+  /// Ambil pesan dari respons server (422 / 409 / dll). Aman untuk Dio maupun exception lain.
+  String _pesanGalat(Object e) {
+    try {
+      final data = (e as dynamic).response?.data;
+      if (data is Map) {
+        final errs = data['errors'];
+        if (errs is Map && errs.isNotEmpty) {
+          final pertama = errs.values.first;
+          if (pertama is List && pertama.isNotEmpty) return pertama.first.toString();
+        }
+        if (data['message'] is String) return data['message'] as String;
+      }
+    } catch (_) {}
+    return 'Setoran belum bisa dikirim. Periksa koneksi lalu coba lagi.';
+  }
+
+  Future<void> _konfirmasi() async {
+    if (_mengirim) return;
+
+    final slot = kSlots[d.kloter];
+    setState(() => _mengirim = true);
+
+    try {
+      final form = FormData();
+      form.fields.addAll([
+        MapEntry('jenis_id', '${d.jenisId}'),
+        MapEntry('berat_kg', d.beratKg.toStringAsFixed(1)),
+        MapEntry('jadwal_id', '${slot.jadwalId}'),
+        MapEntry('tanggal', _ymd(d.tanggal)),
+        MapEntry('deskripsi', d.deskripsi),
+        MapEntry('catatan', d.catatan),
+      ]);
+      for (final f in d.foto) {
+        final nama = f.path.split(RegExp(r'[\\/]')).last;
+        form.files.add(MapEntry('foto[]', await MultipartFile.fromFile(f.path, filename: nama)));
+      }
+
+      final res = await _api.ajukanSetoran(form);
+
+      final data = res.data is Map ? res.data['data'] : null;
+      final nomor = data is Map ? int.tryParse('${data['nomor_antrean']}') : null;
+
+      // simpan nomor antrean asli supaya halaman berhasil / status menampilkan nomor yang benar
+      kSlots[d.kloter] = SlotKloter(
+        slot.nama,
+        slot.jam,
+        slot.info,
+        nomor ?? slot.nomor,
+        penuh: slot.penuh,
+        disarankan: slot.disarankan,
+        jadwalId: slot.jadwalId,
+        tanggal: slot.tanggal,
+      );
+
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(builder: (_) => SetoranBerhasilPage(draft: d)),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _mengirim = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(_pesanGalat(e))),
+      );
+    }
   }
 
   @override
@@ -228,7 +295,11 @@ class _SetoranKonfirmasiPageState extends State<SetoranKonfirmasiPage> {
               ),
             ),
             const SizedBox(height: 10),
-            sTombolBesar('Konfirmasi Setoran', _setuju ? _konfirmasi : null, ikon: Icons.check_circle_rounded),
+            sTombolBesar(
+              _mengirim ? 'Mengirim...' : 'Konfirmasi Setoran',
+              (_setuju && !_mengirim) ? _konfirmasi : null,
+              ikon: _mengirim ? null : Icons.check_circle_rounded,
+            ),
           ],
         ),
       ),
